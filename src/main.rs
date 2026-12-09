@@ -138,6 +138,137 @@ fn main() {
             "Select Compression Mode:\n[1] Visually Lossless / Quality Mode (H.265 CRF - Recommended)\n[2] Exact Target File Size Mode (MB)",
             1.0,
         ) as u32;
+        if mode == 1 {
+            let quality_level = prompt_for_number(
+                "Select Quality:\n[1] Visually Lossless (Larger, ~CRF 20)\n[2] High Quality / Balanced (~CRF 24)\n[3] Max Compression (~CRF 28)",
+                2.0,
+            ) as u32;
+
+            // Lower CRF = higher quality (for CPU/NVIDIA/AMD/Intel)
+            // Apple VideoToolbox uses 1-100 where HIGHER = higher quality
+            let (crf, mac_q) = match quality_level {
+                1 => ("20", "75"),
+                3 => ("28", "50"),
+                _ => ("24", "65"),
+            };
+
+            let mut ffmpeg_args = vec!["-y", "-i", &input_str];
+
+            match gpu_choice {
+                2 => {
+                    // NVIDIA HEVC
+                    ffmpeg_args.extend_from_slice(&[
+                        "-c:v",
+                        "hevc_nvenc",
+                        "-preset",
+                        "p7",
+                        "-tune",
+                        "hq",
+                        "-rc",
+                        "vbr",
+                        "-cq",
+                        crf,
+                        "-b:v",
+                        "0",
+                    ]);
+                }
+                3 => {
+                    // AMD HEVC (Windows)
+                    ffmpeg_args.extend_from_slice(&[
+                        "-c:v", "hevc_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", crf,
+                        "-qp_p", crf,
+                    ]);
+                }
+                4 => {
+                    // Intel QuickSync HEVC
+                    ffmpeg_args.extend_from_slice(&[
+                        "-c:v",
+                        "hevc_qsv",
+                        "-preset",
+                        "slower",
+                        "-global_quality",
+                        crf,
+                    ]);
+                }
+                5 => {
+                    // Apple Silicon / Mac HEVC
+                    ffmpeg_args.extend_from_slice(&["-c:v", "hevc_videotoolbox", "-q:v", mac_q]);
+                }
+                _ => {
+                    // CPU H.265 (Best compression ratio overall)
+                    // Use "medium" if "slow" feels too slow on your laptop
+                    ffmpeg_args
+                        .extend_from_slice(&["-c:v", "libx265", "-preset", "slow", "-crf", crf]);
+                }
+            }
+            filename.push_str("_compressed");
+            //add the output:
+            let output_path = match FileDialog::new()
+                .set_file_name(&filename)
+                .add_filter("MP4 Video", &["mp4"])
+                .save_file()
+            {
+                Some(path) => path,
+                None => {
+                    println!("No save location selected. Try Again?");
+                    continue;
+                }
+            };
+
+            let mut output_str = output_path.to_string_lossy().to_string();
+
+            if !output_str.to_lowercase().ends_with(".mp4") {
+                output_str.push_str(".mp4");
+            }
+            // -tag:v hvc1 guarantees MP4 playback compatibility across Windows, Mac, and phones
+            // -c:a copy keeps the original audio untouched (swap to "-c:a", "aac", "-b:a", "128k" to shrink audio too)
+            ffmpeg_args.extend_from_slice(&[
+                "-tag:v",
+                "hvc1",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "128k",
+                "-movflags",
+                "+faststart",
+                &output_str,
+            ]);
+
+            let status = Command::new("ffmpeg")
+                .args(&ffmpeg_args)
+                .stdin(Stdio::null())
+                .status()
+                .expect("Failed to start FFmpeg");
+
+            if status.success() {
+                let actual_mb = get_file_size(&output_str).unwrap_or(0.0);
+                println!(
+                    "\nSuccess! {:.2} MB -> {:.2} MB ({:.1}% reduction)",
+                    file_size_mb,
+                    actual_mb,
+                    (1.0 - (actual_mb / file_size_mb)) * 100.0
+                );
+            } else {
+                eprintln!("ERROR: FFmpeg encountered an (unknown?) error during compression.");
+            }
+            println!("type Y to continue");
+            let mut choice = String::new();
+            io::stdin()
+                .read_line(&mut choice)
+                .expect("Failed to read...");
+            let choice: char = match choice.trim().parse() {
+                Ok(char) => char,
+                Err(_) => continue,
+            };
+            match choice {
+                'Y' => continue,
+                'y' => continue,
+                _ => {
+                    println!("Will not continue || Exiting...");
+                    return;
+                }
+            }
+        }
 
         //now separate the details to make it seem pretty.
         println!("--------------------------------------------------------------");
@@ -198,9 +329,7 @@ fn main() {
         //give the output a file name too.
         // this reuses the string from earlier, just now it appends _compressed to the first name.
         filename.push_str("_compressed");
-        // if loops == !0 {
-        //     filename.push_str("{loops}");
-        // }
+
         // now choose where to put the video, once it WILL work.
         println!("Choose where to save the new video...");
 
