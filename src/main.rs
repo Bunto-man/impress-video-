@@ -1,83 +1,13 @@
+mod helpers;
+use crate::helpers::ending;
+use crate::helpers::{get_file_name, get_file_size, get_video_duration, prompt_for_number};
 use rfd::FileDialog;
 use std::fs;
-use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-/// Helper function to securely read a number from the terminal
-/// - Prompt is the number entered by the user thru keyboard
-/// - Default number for videos is set to half of the size of the selected video
-/// - Default for the choice of processor is set to the CPU fallback option
-fn prompt_for_number(prompt: &str, default: f64) -> f64 {
-    loop {
-        let mut input = String::new();
-        print!("{} [default {}]: ", prompt, default);
-        io::stdout().flush().unwrap();
 
-        io::stdin().read_line(&mut input).unwrap();
-        let trimmed = input.trim();
-
-        // If the user just presses Enter, accept the default
-        if trimmed.is_empty() {
-            return default;
-        }
-
-        // Attempt to parse the string into an f64 (decimal number)
-        match trimmed.parse::<f64>() {
-            Ok(valid_number) => {
-                // If it is a valid number, break the loop and return it
-                return valid_number;
-            }
-            Err(_) => {
-                // If they typed text or symbols, print an error and restart the loop
-                println!("ERROR: Invalid input. Please type a valid number.");
-                continue;
-            }
-        }
-    }
-}
-
-/// Uses ffprobe to extract the exact length of the video in seconds
-fn get_video_duration(file_path: &str) -> Result<f64, String> {
-    let output = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            file_path,
-        ])
-        .output()
-        .map_err(|e| format!("Failed to execute ffprobe: {}", e))?;
-
-    let duration_str = String::from_utf8_lossy(&output.stdout);
-    duration_str
-        .trim()
-        .parse::<f64>()
-        .map_err(|_| "Could not parse video duration.".to_string())
-}
-///cuts the name out of the file, ready for pasting.
-fn get_file_name(file_path: &str) -> String {
-    Path::new(file_path)
-        .file_stem() // Extracts the name without the extension
-        .and_then(|name| name.to_str())
-        .unwrap_or("")
-        .to_string() // Converts the slice into an owned String
-}
-//make a new function to get the current size of the video...
-fn get_file_size(file_path: &str) -> Result<f64, String> {
-    let metadata =
-        fs::metadata(file_path).map_err(|e| format!("Failed to read file metadata: {}", e))?;
-
-    let size_in_bytes = metadata.len();
-    let size_in_mb = size_in_bytes as f64 / 1_048_576.0;
-
-    Ok(size_in_mb)
-}
 fn main() {
     //first, select a GPU choice for the rest of the program.
-    //
     println!("This program will take any video you choose to compress.");
     let mut total_compressed: f64 = 0.0;
     let gpu_choice = prompt_for_number(
@@ -135,14 +65,14 @@ fn main() {
         println!("Original Video Name: {filename}");
         //dec 9th new mode:
         let mode = prompt_for_number(
-            "Select Compression Mode:\n[1] Visually Lossless / Quality Mode (H.265 CRF - Recommended)\n[2] Exact Target File Size Mode (MB)",
+            "Select Compression Mode:\n[1] Visually Lossless / Quality Mode (H.265 CRF - Recommended)\n[2] Exact Target File Size Mode (MB)\n",
             1.0,
         ) as u32;
         match mode {
             //super important for V2 Onwards.
-            2 => {
+            1 => {
                 let quality_level = prompt_for_number(
-                    "Select Quality:\n[1] Visually Lossless (Larger, ~CRF 20)\n[2] High Quality / Balanced (~CRF 24)\n[3] Max Compression (~CRF 28)",
+                    "Select Quality:\n[1] Visually Lossless (Larger, ~CRF 20)\n[2] High Quality / Balanced (~CRF 24)\n[3] Max Compression (~CRF 28)\n",
                     2.0,
                 ) as u32;
 
@@ -271,17 +201,23 @@ fn main() {
                 }
                 // -tag:v hvc1 guarantees MP4 playback compatibility across Windows, Mac, and phones
                 // -c:a copy keeps the original audio untouched (swap to "-c:a", "aac", "-b:a", "128k" to shrink audio too)
-                ffmpeg_args.extend_from_slice(&[
-                    "-tag:v",
-                    "hvc1",
-                    "-c:a",
-                    "aac",
-                    "-b:a",
-                    "128k",
-                    "-movflags",
-                    "+faststart",
-                    &output_str,
-                ]);
+                ffmpeg_args.extend_from_slice(&["-tag:v", "hvc1", "-movflags", "+faststart"]);
+
+                // 2. Put the input_ext check HERE (replaces hardcoded -c:a aac -b:a 128k)
+                let input_ext = Path::new(&input_str)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+
+                if input_ext == "mp4" || input_ext == "mov" {
+                    ffmpeg_args.extend_from_slice(&["-c:a", "copy"]);
+                } else {
+                    ffmpeg_args.extend_from_slice(&["-c:a", "aac", "-b:a", "128k"]);
+                }
+
+                // 3. Push the output file path LAST
+                ffmpeg_args.push(&output_str);
 
                 let status = Command::new("ffmpeg")
                     .args(&ffmpeg_args)
@@ -290,25 +226,39 @@ fn main() {
                     .expect("Failed to start FFmpeg");
 
                 if status.success() {
-                    let actual_mb = get_file_size(&output_str).unwrap_or(0.0);
+                    let actual_mb = get_file_size(&output_str).unwrap_or(f64::MAX);
+                    //check that the file isn't actually bigger.
+                    if actual_mb >= file_size_mb {
+                        // Delete the bloated output immediately
+                        let _ = fs::remove_file(&output_str);
+                        eprintln!(
+                            "\nABORTED: Output ({:.2} MB) was larger than the original ({:.2} MB).",
+                            actual_mb, file_size_mb
+                        );
+                        eprintln!(
+                            "The bloated file was deleted. This video is already tightly compressed—\
+                                 try a higher CRF (option 2 or 3) or Exact Target Size Mode."
+                        );
+                        continue;
+                    }
+                    //save success until after the check...
+                    let saved_mb = file_size_mb - actual_mb;
+                    let reduction_pct = (saved_mb / file_size_mb) * 100.0;
                     println!(
-                        "\nSuccess! {:.2} MB -> {:.2} MB ({:.1}% reduction)",
-                        file_size_mb,
-                        actual_mb,
-                        (1.0 - (actual_mb / file_size_mb)) * 100.0
+                        "\nSuccess! {:.2} MB -> {:.2} MB ({:.1}% smaller) at {}",
+                        file_size_mb, actual_mb, reduction_pct, output_str
+                    );
+                    //then give the data saved tooltip.
+                    total_compressed += saved_mb;
+                    println!(
+                        "Total Data Compressed This Session: {:.2} MB\n",
+                        total_compressed
                     );
                 } else {
                     eprintln!("ERROR: FFmpeg encountered an error during compression.");
                 }
-                println!("type Y to continue");
-                let mut choice = String::new();
-                io::stdin()
-                    .read_line(&mut choice)
-                    .expect("Failed to read...");
-                let choice: char = match choice.trim().parse() {
-                    Ok(char) => char,
-                    Err(_) => continue,
-                };
+                //now ask if they want to continue.
+                let choice = ending();
                 match choice {
                     'Y' => continue,
                     'y' => continue,
@@ -345,7 +295,7 @@ fn main() {
                     "Enter Target File Size in Megabytes (MB)",
                     default_compression,
                 );
-                if target_mb > file_size_mb {
+                if target_mb >= file_size_mb {
                     println!("!! You can't compress a file to be larger !!\n Retrying...");
                     continue;
                 }
@@ -508,19 +458,8 @@ fn main() {
                 } else {
                     eprintln!("ERROR: FFmpeg encountered an (unknown?) error during compression.");
                 }
-                println!("type Y to continue");
-                let mut choice = String::new();
-                io::stdin()
-                    .read_line(&mut choice)
-                    .expect("Failed to read...");
-                //further interact with the choice, it must be a char
-                // This is cool because it grabs the vary first char of the string, so the string Yes and yes also work
-                // so the total yes answers are y, Y, yes, and Yes
-                // Let's be honest, I copied this portion straight from my last little tool.
-                let choice: char = match choice.trim().parse() {
-                    Ok(char) => char,
-                    Err(_) => continue,
-                };
+                //save space by making choice its own function.
+                let choice = ending();
                 match choice {
                     'Y' => continue,
                     'y' => continue,
