@@ -133,6 +133,11 @@ fn main() {
 
         let mut filename = String::from(get_file_name(&input_str));
         println!("Original Video Name: {filename}");
+        //dec 9th new mode:
+        let mode = prompt_for_number(
+            "Select Compression Mode:\n[1] Visually Lossless / Quality Mode (H.265 CRF - Recommended)\n[2] Exact Target File Size Mode (MB)",
+            1.0,
+        ) as u32;
 
         //now separate the details to make it seem pretty.
         println!("--------------------------------------------------------------");
