@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 fn main() {
+    let mut loops: u16 = 0;
     //first, select a GPU choice for the rest of the program.
     println!("This program will take any video you choose to compress.");
     let mut total_compressed: f64 = 0.0;
@@ -180,7 +181,11 @@ fn main() {
                         ]);
                     }
                 }
-                filename.push_str("_compressed");
+                filename.push_str("_autocompressed");
+                if loops > 0 {
+                    let numloop = stringify!(loops);
+                    filename.push_str(numloop);
+                }
                 //add the output:
                 let output_path = match FileDialog::new()
                     .set_file_name(&filename)
@@ -257,7 +262,9 @@ fn main() {
                 } else {
                     eprintln!("ERROR: FFmpeg encountered an error during compression.");
                 }
+
                 //now ask if they want to continue.
+                loops += 1;
                 let choice = ending();
                 match choice {
                     'Y' => continue,
@@ -273,7 +280,11 @@ fn main() {
                 //now separate the details to make it seem pretty.
                 println!("--------------------------------------------------------------");
                 println!("!!TIP!!: Do not go lower than 1 bit for audio, use 1k at lowest");
-                let audio_bitraw = prompt_for_number("Enter Target audio quality in kb", 128.0);
+                let audio_bitraw = prompt_for_number(
+                    "Enter Target audio quality in kb-\
+                    DO NOT INPUT LOWER THAN 0.01",
+                    128.0,
+                );
                 if audio_bitraw <= 0.001 {
                     eprintln!("FFMPEG WILL NOT WORK! Try again.");
                     continue;
@@ -328,8 +339,11 @@ fn main() {
 
                 //give the output a file name too.
                 // this reuses the string from earlier, just now it appends _compressed to the first name.
-                filename.push_str("_compressed");
-
+                filename.push_str("_Manual_Compressed");
+                if loops > 0 {
+                    let numloop = stringify!(loops);
+                    filename.push_str(numloop);
+                }
                 // now choose where to put the video, once it WILL work.
                 println!("Choose where to save the new video...");
 
