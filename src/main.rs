@@ -189,8 +189,8 @@ fn main() {
                 {
                     Some(path) => path,
                     None => {
-                        println!("No save location selected. Try Again?");
-                        continue;
+                        println!("No save location selected. Cancelled.");
+                        return;
                     }
                 };
 
@@ -269,12 +269,13 @@ fn main() {
                 }
             }
             _ => {
+                //any option other than 1
                 //now separate the details to make it seem pretty.
                 println!("--------------------------------------------------------------");
                 println!("!!TIP!!: Do not go lower than 1 bit for audio, use 1k at lowest");
                 let audio_bitraw = prompt_for_number("Enter Target audio quality in kb", 128.0);
                 if audio_bitraw <= 0.001 {
-                    println!("FFMPEG WILL NOT WORK! Try again.");
+                    eprintln!("FFMPEG WILL NOT WORK! Try again.");
                     continue;
                 }
                 // Prompt for target size
@@ -339,8 +340,8 @@ fn main() {
                 {
                     Some(path) => path,
                     None => {
-                        println!("No save location selected. Try Again?");
-                        continue;
+                        eprintln!("No save location selected. Cancelled.");
+                        return;
                     }
                 };
 
