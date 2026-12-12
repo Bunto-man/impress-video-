@@ -183,8 +183,7 @@ fn main() {
                 }
                 filename.push_str("_autocompressed");
                 if loops > 0 {
-                    let numloop = stringify!(loops);
-                    filename.push_str(numloop);
+                    filename.push_str(&format!("_{}", &loops));
                 }
                 //add the output:
                 let output_path = match FileDialog::new()
@@ -341,8 +340,7 @@ fn main() {
                 // this reuses the string from earlier, just now it appends _compressed to the first name.
                 filename.push_str("_Manual_Compressed");
                 if loops > 0 {
-                    let numloop = stringify!(loops);
-                    filename.push_str(numloop);
+                    filename.push_str(&format!("_{}", &loops));
                 }
                 // now choose where to put the video, once it WILL work.
                 println!("Choose where to save the new video...");
