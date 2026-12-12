@@ -15,7 +15,6 @@ fn main() {
         "Select your GPU Architecture: \n[1] CPU (Universal) \n[2] NVIDIA \n[3] AMD \n[4] Intel \n[5] Apple Mac\nOR Press ENTER to use CPU",
         1.0,
     ) as u32;
-    //let mut loops = 0;
     //--------------------------------------------------------------------------------------
     loop {
         println!("\nSelect a video to compress...");
@@ -27,8 +26,8 @@ fn main() {
         {
             Some(path) => path,
             None => {
-                println!("ERROR : No file selected.\nTry again.");
-                continue;
+                println!("ERROR : No file selected.\nGoodbye.");
+                return;
             }
         };
         //the path to the video
@@ -284,7 +283,7 @@ fn main() {
                     DO NOT INPUT LOWER THAN 0.01",
                     128.0,
                 );
-                if audio_bitraw <= 0.001 {
+                if audio_bitraw <= 0.01 {
                     eprintln!("FFMPEG WILL NOT WORK! Try again.");
                     continue;
                 }
