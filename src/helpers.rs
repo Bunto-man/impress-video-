@@ -75,6 +75,9 @@ pub fn get_file_size(file_path: &str) -> Result<f64, String> {
 
     Ok(size_in_mb)
 }
+///This is a simple function to stop all the clutter.
+/// Char -> The char is either a real character, or the program returns an 'n'
+/// For reference, any character other than Y and y are program ending.
 pub fn ending() -> char {
     println!("type Y to continue");
     let mut choice = String::new();
